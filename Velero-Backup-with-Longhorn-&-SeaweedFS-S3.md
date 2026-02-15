@@ -16,7 +16,7 @@
 │  │  dell-portal ◄──┐    haproxy-controller             │ │
 │  │  dell-orchestrator ◄─── (reverse proxy)             │ │
 │  │  default          metallb-system (LoadBalancer)     │ │
-│  │  + cluster-scoped: CRDs, RBAC, StorageClasses      │ │
+│  │  + cluster-scoped: CRDs, RBAC, StorageClasses       │ │
 │  └─────────────────────────────────────────────────────┘ │
 │                                                          │
 │  ┌─────────────────────────────────────────────────────┐ │
@@ -26,13 +26,13 @@
 │  └─────────────────────────────────────────────────────┘ │
 │                                                          │
 │  ┌───────────┐  ┌────────────┐                           │
-│  │  Velero    │  │ Node Agent │                           │
-│  │  Server    │  │ (DaemonSet)│                           │
+│  │  Velero   │  │ Node Agent │                           │
+│  │  Server   │  │ (DaemonSet)│                           │
 │  └─────┬─────┘  └──────┬─────┘                           │
 │        │               │                                 │
 │  ┌─────┴───────────────┴─────┐        ┌────────────────┐ │
-│  │   Longhorn CSI Driver     │───────▶│  SeaweedFS S3  │ │
-│  │   (VolumeSnapshots)       │        │ velero-backups  │ │
+│  │   Longhorn CSI Driver     │──────> │  SeaweedFS S3  │ │
+│  │   (VolumeSnapshots)       │        │ velero-backups │ │
 │  └───────────────────────────┘        └────────────────┘ │
 └──────────────────────────────────────────────────────────┘
 ```
