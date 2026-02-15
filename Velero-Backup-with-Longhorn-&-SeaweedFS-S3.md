@@ -1,5 +1,3 @@
-# Velero Backup with Longhorn & SeaweedFS S3
-
 > **Environment:** Single-node Kubernetes cluster, Longhorn storage, SeaweedFS S3, Ubuntu 22.04
 > **Velero Version:** v1.17.x | **AWS Plugin:** v1.13.x | **CSI plugin:** built-in (since Velero 1.14)
 
