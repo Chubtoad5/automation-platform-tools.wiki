@@ -30,8 +30,6 @@ automated scripts use when run without overrides.
 | `KUBERNETES_INGRESS_VERSION` | `1.45.0` | HAProxy Helm chart version |
 | `HAPROXY_APP_VERSION` | `3.1.12` | HAProxy container image tag |
 | `INSTALL_INGRESS` | `false` | RKE2 built-in NGINX ingress (disabled; HAProxy is used instead) |
-| `INSTALL_SERVICELB` | `false` | RKE2 built-in Klipper LB (disabled; MetalLB is used instead) |
-| `ENABLE_CIS` | `false` | CIS hardening profile |
 
 ---
 
@@ -359,7 +357,7 @@ watch kubectl get pods -n kube-system
 
 ---
 
-## Step 15 — Deploy the dnsutils Pod
+## Step 15 (Optional)— Deploy the dnsutils Pod
 
 This deploys a DNS utility pod in the default namespace for troubleshooting:
 
@@ -528,7 +526,7 @@ Wait for all pods in longhorn-system to become ready (this can take a few minute
 kubectl get pods -n longhorn-system
 ```
 
-### Install the longhornctl CLI
+### Install the longhornctl CLI (Optional)
 
 ```bash
 sudo curl -L https://github.com/longhorn/cli/releases/download/v1.9.2/longhornctl-linux-amd64 \
@@ -536,7 +534,7 @@ sudo curl -L https://github.com/longhorn/cli/releases/download/v1.9.2/longhornct
 sudo chmod +x /usr/bin/longhornctl
 ```
 
-### Expose the Longhorn UI via NodePort
+### Expose the Longhorn UI via NodePort (Optional)
 
 ```bash
 cat <<'EOF' | kubectl apply -f -
