@@ -29,7 +29,7 @@
 │  └─────┬─────┘  └──────┬─────┘                           │
 │        │               │                                 │
 │  ┌─────┴───────────────┴─────┐        ┌────────────────┐ │
-│  │   Longhorn CSI Driver     │──────> │  SeaweedFS S3  │ │
+│  │   Longhorn CSI Driver     │──────->│  SeaweedFS S3  │ │
 │  │   (VolumeSnapshots)       │        │ velero-backups │ │
 │  └───────────────────────────┘        └────────────────┘ │
 └──────────────────────────────────────────────────────────┘
@@ -712,6 +712,208 @@ Fresh Ubuntu 22.04
 
 > **Tip:** Velero restore is idempotent — it skips resources that already exist. If something
 > goes wrong partway through, you can safely re-run the restore.
+
+---
+
+## Air-Gapped / Local Registry Installation
+
+If your RKE2 cluster cannot pull images from the public internet (or you simply prefer hosting images locally), you can mirror the required Velero container images to your own private registry. This section covers pulling, tagging, pushing, and installing Velero from that registry.
+
+**Prerequisites:** Docker installed on a workstation that has internet access (used to pull and push images).
+
+### Required Container Images
+
+Velero v1.17.x requires three images:
+
+| Image | Description |
+|-------|-------------|
+| `velero/velero:v1.17.1` | Velero server + node-agent |
+| `velero/velero-plugin-for-aws:v1.13.0` | S3-compatible storage plugin (init container) |
+| `velero/velero-restore-helper:v1.17.1` | Init container injected into pods during filesystem restore |
+
+> **Note:** The restore-helper version should match the Velero server version. Adjust all version tags below if you're using a different release.
+
+### Step 1: Pull Images (internet-connected machine)
+
+```bash
+VELERO_VERSION="v1.17.1"
+AWS_PLUGIN_VERSION="v1.13.0"
+
+docker pull velero/velero:${VELERO_VERSION}
+docker pull velero/velero-plugin-for-aws:${AWS_PLUGIN_VERSION}
+docker pull velero/velero-restore-helper:${VELERO_VERSION}
+```
+
+Verify:
+```bash
+docker images | grep velero
+```
+
+### Step 2: Tag and Push to Your Private Registry
+
+Replace the placeholder variables with your registry details:
+
+```bash
+# ── Registry connection details ──────────────────────────────────
+REGISTRY_URL="registry.example.com"   # hostname or IP
+REGISTRY_PORT="5000"                   # registry port
+REGISTRY_USER="your-username"
+REGISTRY_PASS="your-password"
+
+VELERO_VERSION="v1.17.1"
+AWS_PLUGIN_VERSION="v1.13.0"
+DEST="${REGISTRY_URL}:${REGISTRY_PORT}"
+
+# ── Login ─────────────────────────────────────────────────────────
+docker login "${DEST}" -u "${REGISTRY_USER}" -p "${REGISTRY_PASS}"
+
+# ── Tag ───────────────────────────────────────────────────────────
+docker tag velero/velero:${VELERO_VERSION}                  ${DEST}/velero/velero:${VELERO_VERSION}
+docker tag velero/velero-plugin-for-aws:${AWS_PLUGIN_VERSION} ${DEST}/velero/velero-plugin-for-aws:${AWS_PLUGIN_VERSION}
+docker tag velero/velero-restore-helper:${VELERO_VERSION}   ${DEST}/velero/velero-restore-helper:${VELERO_VERSION}
+
+# ── Push ──────────────────────────────────────────────────────────
+docker push ${DEST}/velero/velero:${VELERO_VERSION}
+docker push ${DEST}/velero/velero-plugin-for-aws:${AWS_PLUGIN_VERSION}
+docker push ${DEST}/velero/velero-restore-helper:${VELERO_VERSION}
+```
+
+> **Tip — offline transfer:** If the workstation can't reach the registry directly, you can save the images to a tarball, transfer it, then load and push from a machine that can reach the registry:
+> ```bash
+> # Save on internet-connected machine
+> docker save -o velero-images.tar \
+>   velero/velero:${VELERO_VERSION} \
+>   velero/velero-plugin-for-aws:${AWS_PLUGIN_VERSION} \
+>   velero/velero-restore-helper:${VELERO_VERSION}
+>
+> # Load on registry-connected machine
+> docker load -i velero-images.tar
+> # Then tag and push as above
+> ```
+
+### Step 3: Configure RKE2 to Use Your Private Registry
+
+RKE2 uses `/etc/rancher/rke2/registries.yaml` to configure containerd's registry mirrors and authentication. Create or edit this file on **every node** in your cluster (server and agent nodes):
+
+```bash
+sudo mkdir -p /etc/rancher/rke2
+
+sudo tee /etc/rancher/rke2/registries.yaml > /dev/null <<'EOF'
+mirrors:
+  docker.io:
+    endpoint:
+      - "https://<REGISTRY_URL>:<REGISTRY_PORT>"
+
+configs:
+  "<REGISTRY_URL>:<REGISTRY_PORT>":
+    auth:
+      username: <REGISTRY_USER>
+      password: <REGISTRY_PASS>
+    tls:
+      insecure_skip_verify: false    # set to true for self-signed certs if not providing ca_file
+      # ca_file: /etc/rancher/rke2/registry-ca.crt   # uncomment if using self-signed TLS
+EOF
+```
+
+Replace the `<PLACEHOLDER>` values with your actual registry details. If your registry does **not** use TLS, change `https://` to `http://` in the endpoint and you can remove the `tls` block.
+
+**Restart RKE2** for the changes to take effect:
+```bash
+# On server nodes
+sudo systemctl restart rke2-server
+
+# On agent nodes (if any)
+sudo systemctl restart rke2-agent
+```
+
+> **How this works:** The `mirrors` section tells containerd that when it needs to pull an image from `docker.io` (which includes all `velero/*` images), it should try your private registry first. The `configs` section provides the credentials and TLS settings for your registry endpoint.
+
+### Step 4: Install Velero Using Private Registry Images
+
+Use the `--image` flag to point the Velero server/node-agent image at your registry, and the `--plugins` flag for the AWS plugin image:
+
+```bash
+DEST="<REGISTRY_URL>:<REGISTRY_PORT>"
+
+velero install \
+  --image ${DEST}/velero/velero:v1.17.1 \
+  --plugins ${DEST}/velero/velero-plugin-for-aws:v1.13.0 \
+  --provider aws \
+  --bucket velero-backups \
+  --backup-location-config \
+    region=us-east-1,s3ForcePathStyle=true,s3Url=https://<SEAWEEDFS_S3_ENDPOINT>:8333,checksumAlgorithm="" \
+  --secret-file /tmp/credentials-velero \
+  --features=EnableCSI \
+  --use-node-agent \
+  --use-volume-snapshots=true \
+  --cacert /path/to/seaweedfs-ca.crt \
+  --wait
+```
+
+The `--image` and `--plugins` flags override the default Docker Hub references. All other flags remain the same as the standard installation (Step 6).
+
+### Step 5: Configure the Restore Helper Image
+
+During a restore that involves filesystem backup data, Velero injects an init container called the **restore helper** into each restored pod. By default it pulls `velero/velero-restore-helper` from Docker Hub. To point it at your private registry, create a ConfigMap in the `velero` namespace:
+
+```bash
+DEST="<REGISTRY_URL>:<REGISTRY_PORT>"
+
+cat <<EOF | kubectl apply -f -
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fs-restore-action-config
+  namespace: velero
+  labels:
+    velero.io/plugin-config: ""
+    velero.io/change-image-name: RestoreItemAction
+data:
+  velero/velero-restore-helper: "${DEST}/velero/velero-restore-helper"
+EOF
+```
+
+> **What this does:** The `velero.io/change-image-name` label tells Velero to rewrite the restore-helper image reference during restores. Any pod that would normally pull `velero/velero-restore-helper:v1.17.1` will instead pull from your private registry.
+
+### Step 6: Create an ImagePullSecret (alternative to registries.yaml)
+
+If you prefer Kubernetes-native pull secrets instead of (or in addition to) RKE2's `registries.yaml`, you can create a secret and patch the Velero service account:
+
+```bash
+# Create the pull secret
+kubectl create secret docker-registry registry-creds \
+  --namespace velero \
+  --docker-server=<REGISTRY_URL>:<REGISTRY_PORT> \
+  --docker-username=<REGISTRY_USER> \
+  --docker-password=<REGISTRY_PASS>
+
+# Patch the velero service account to use it
+kubectl patch serviceaccount velero -n velero \
+  -p '{"imagePullSecrets": [{"name": "registry-creds"}]}'
+
+# Patch the node-agent service account
+kubectl patch serviceaccount node-agent -n velero \
+  -p '{"imagePullSecrets": [{"name": "registry-creds"}]}'
+
+# Restart to pick up the change
+kubectl rollout restart deployment/velero -n velero
+kubectl rollout restart daemonset/node-agent -n velero
+```
+
+> **When to use this:** The `registries.yaml` approach (Step 3) is simpler for RKE2 clusters — it's cluster-wide and transparent. The ImagePullSecret approach is useful if you can't modify `registries.yaml` or if other workloads in the cluster should not access the registry.
+
+### Verify Air-Gapped Installation
+
+```bash
+# All pods should be Running with no ImagePullBackOff errors
+kubectl get pods -n velero
+
+# Confirm images are from your registry
+kubectl get pods -n velero -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{range .spec.containers[*]}  container: {.image}{"\n"}{end}{range .spec.initContainers[*]}  init: {.image}{"\n"}{end}{end}'
+
+# Backup location should show Available
+velero backup-location get
+```
 
 ---
 
