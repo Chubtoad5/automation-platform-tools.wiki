@@ -17,4 +17,4 @@
 - [RKE2 Step-by-Step](https://github.com/Chubtoad5/automation-platform-tools/wiki/RKE2-Single%E2%80%90Node-Manual-Installation-Guide)
 
 ### Dell Automation Platform
-- [Dell Automation Platform bundle](https://github.com/Chubtoad5/automation-platform-tools/wiki/Dell-Automation-Platform-Bundle-%E2%80%94-Manual-Installation-Guide)
+- [Step-by-Step Bundle Install](https://github.com/Chubtoad5/automation-platform-tools/wiki/Dell-Automation-Platform-Bundle-%E2%80%94-Manual-Installation-Guide)
