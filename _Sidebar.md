@@ -1,6 +1,7 @@
 # Guides
 
 ## Registry
+- [Harbor Registry Step-by-Step](https://github.com/Chubtoad5/automation-platform-tools/wiki/Harbor-OCI-Registry-Step%E2%80%90by%E2%80%90Step)
 
 ## Object storage
 - [SeaweedFS Step-by-Step](https://github.com/Chubtoad5/automation-platform-tools/wiki/SeaweedFS-Step%E2%80%90by%E2%80%90Step-Install-Guide)
