@@ -2,5 +2,7 @@
 
 Welcome to the automation-platform-tools wiki!
 
-- Explore manual step-by-step installation
-- Find additional documentation and details
+## Content
+This wiki provides manual step-by-step instructions for all functionality covered by the automation-platform-tools script.
+
+- Explore the various guides using the sidebar on the right
